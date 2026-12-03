@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="한자몬">
+<style>body{margin:0}</style>
+</head>
+<body>
+<title>한자몬 도감</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&family=Zen+Maru+Gothic:wght@700;900&display=swap">
+<style>
+/* 한 화면 게임: 상단 현황 → 탐험/도감 전환 → 전투 무대 */
+:root{--bg:#e7f1ea;--card:#fbfefc;--ink:#17302a;--sub:#547067;--line:#c4dacd;--accent:#d94b2b;--ok:#1f8a5b;--sky:#bfe3ea;--grass:#9fce8d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c1a;--card:#172a26;--ink:#e6f3ec;--sub:#9bb8ad;--line:#2c4740;--accent:#ff7a59;--ok:#55cf94;--sky:#1d3b49;--grass:#2e5236;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c1a;--card:#172a26;--ink:#e6f3ec;--sub:#9bb8ad;--line:#2c4740;--accent:#ff7a59;--ok:#55cf94;--sky:#1d3b49;--grass:#2e5236;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:'Noto Sans KR',sans-serif;font-size:15px}
+main{max-width:520px;margin:0 auto;padding-block:16px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+h1{font:400 28px Jua,sans-serif;margin:0}
+.ja{font-family:'Zen Maru Gothic','Noto Sans JP',sans-serif}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sub{color:var(--sub);font-size:13px}
+button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:11px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent)}
+button:disabled{cursor:default}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.stage{position:relative;height:250px;border-radius:18px;overflow:hidden;background:linear-gradient(var(--sky) 62%,var(--grass) 62%);display:flex;align-items:center;justify-content:center}
+.mon{width:190px;height:190px;animation:bob 1.8s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px)}}
+.mon.hit{animation:hit .4s}@keyframes hit{25%{transform:translateX(-14px)}75%{transform:translateX(14px)}}
+.mon.caught{animation:cap .9s forwards}@keyframes cap{to{transform:scale(.05) rotate(540deg)}}
+.seal{position:absolute;width:74px;height:74px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font:900 34px 'Zen Maru Gothic',serif;border:4px solid #fff;animation:pop .4s .8s both}
+@keyframes pop{from{transform:scale(0)}60%{transform:scale(1.25)}}
+.hud{position:absolute;top:10px;left:10px;right:10px;font-size:13px;font-weight:700}
+.chip{background:var(--card);border-radius:9px;padding:3px 9px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opts button{min-height:56px;font-size:17px;min-width:0}
+.opts .good{border-color:var(--ok);background:var(--ok);color:var(--bg)}
+.opts .bad{border-color:var(--accent);background:var(--accent);color:var(--bg)}
+.big{background:var(--accent);border-color:var(--accent);color:#fff;font:400 19px Jua,sans-serif}
+.box{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 14px;line-height:1.7}
+.dex{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.dex button{padding:8px 2px;display:flex;flex-direction:column;align-items:center}
+.dex b{font-size:30px;line-height:1.3}.dex .no b{color:var(--line)}
+.zones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.zones button{padding:12px 4px;font-family:Jua,sans-serif;font-size:17px}
+.col{display:flex;flex-direction:column;gap:10px}
+@media (prefers-reduced-motion:reduce){.mon,.mon.hit,.seal{animation:none}}
+</style>
+<main>
+  <div class="row"><h1>한자몬 도감</h1><span class="sub" id="count"></span></div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="tabs"><button id="tPlay">탐험</button><button id="tDex">도감</button></div>
+  <div id="view" class="col"></div>
+  <div class="sub" id="sync">기록은 이 브라우저에 저장돼요.</div>
+</main>
+<script>
+const Z={n:{name:'자연의 숲',c:['#4fae6d','#3d9bb3','#8bb84a']},l:{name:'생활 마을',c:['#e0913a','#c96f8f','#8c7ad0']},a:{name:'행동 도장',c:['#d9584a','#4a76c9','#7b8794']}};
+// 한자, 뜻, 음독, 훈독, 단어, 읽기, 단어 뜻
+const D={
+n:['海|바다 해|カイ|うみ|海|うみ|바다','空|빌 공|クウ|そら・あ(く)|空港|くうこう|공항','風|바람 풍|フウ|かぜ|台風|たいふう|태풍','花|꽃 화|カ|はな|花火|はなび|불꽃놀이','鳥|새 조|チョウ|とり|小鳥|ことり|작은 새','犬|개 견|ケン|いぬ|子犬|こいぬ|강아지','森|수풀 삼|シン|もり|森|もり|숲','春|봄 춘|シュン|はる|春休み|はるやすみ|봄방학','夏|여름 하|カ|なつ|夏休み|なつやすみ|여름방학','秋|가을 추|シュウ|あき|秋風|あきかぜ|가을바람','冬|겨울 동|トウ|ふゆ|冬休み|ふゆやすみ|겨울방학','牛|소 우|ギュウ|うし|牛肉|ぎゅうにく|소고기'],
+l:['家|집 가|カ・ケ|いえ・うち|家族|かぞく|가족','店|가게 점|テン|みせ|店員|てんいん|점원','駅|역 역|エキ|—|駅前|えきまえ|역 앞','町|밭두둑 정|チョウ|まち|町|まち|마을','服|옷 복|フク|—|洋服|ようふく|옷, 양복','料|헤아릴 료|リョウ|—|料理|りょうり|요리','屋|집 옥|オク|や|部屋|へや|방','病|병 병|ビョウ|やまい|病院|びょういん|병원','映|비칠 영|エイ|うつ(る)|映画|えいが|영화','紙|종이 지|シ|かみ|手紙|てがみ|편지','朝|아침 조|チョウ|あさ|毎朝|まいあさ|매일 아침','夜|밤 야|ヤ|よる・よ|今夜|こんや|오늘 밤'],
+a:['走|달릴 주|ソウ|はし(る)|走る|はしる|달리다','歩|걸음 보|ホ|ある(く)|散歩|さんぽ|산책','起|일어날 기|キ|お(きる)|起きる|おきる|일어나다','寝|잘 침|シン|ね(る)|昼寝|ひるね|낮잠','働|일할 동|ドウ|はたら(く)|働く|はたらく|일하다','使|부릴 사|シ|つか(う)|大使館|たいしかん|대사관','作|지을 작|サク・サ|つく(る)|作文|さくぶん|작문','借|빌릴 차|シャク|か(りる)|借りる|かりる|빌리다','貸|빌려줄 대|タイ|か(す)|貸す|かす|빌려주다','送|보낼 송|ソウ|おく(る)|放送|ほうそう|방송','待|기다릴 대|タイ|ま(つ)|招待|しょうたい|초대','急|급할 급|キュウ|いそ(ぐ)|急行|きゅうこう|급행']};
+const ALL=[];for(const z in D)D[z].forEach((s,i)=>{const[k,m,on,kun,w,r,wm]=s.split('|');ALL.push({k,m,on,kun,w,r,wm,z,i,no:ALL.length+1,rare:i>8?3:i>4?2:1})});
+const KEY='kanjimon-v1',$=id=>document.getElementById(id);
+let save={},tab='play',fight=null,sel=null,doc=null,writing=false,dirty=false;
+const clean=o=>{const r={};for(const x of ALL){const s=o&&o[x.k];if(s)r[x.k]={c:+s.c||0,x:+s.x||0}}return r};
+try{save=clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const st=k=>save[k]||(save[k]={c:0,x:0});
+const caught=k=>save[k]&&save[k].c>0;
+async function push(){if(!doc)return;if(writing){dirty=true;return}writing=true;try{await doc.set({dex:save})}catch(e){$('sync').textContent='계정 저장에 실패해서 이 브라우저에만 저장했어요.'}writing=false;if(dirty){dirty=false;push()}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}push();head()}
+(async()=>{try{const db=await window.claude?.use('db'),u=await window.claude?.use('user'),id=u&&await u.id();if(!db||!id)return;const ref=db.doc('data/users/'+id+'/save');const s=await ref.get();if(s.exists){const far=clean(s.data().dex);for(const k in far){const a=st(k);a.c=Math.max(a.c,far[k].c);a.x=Math.max(a.x,far[k].x)}}doc=ref;$('sync').textContent='기록은 내 계정에 저장돼요.';head();if(!fight)render()}catch(e){}})();
+function head(){const n=ALL.filter(x=>caught(x.k)).length;$('count').textContent=n+' / '+ALL.length+' 마리';$('prog').style.width=n/ALL.length*100+'%'}
+function monster(x,hide){const c=hide?'#8a9a94':Z[x.z].c[x.i%3],t=x.i%4;
+const ears=['<path d="M45 70L38 18L85 48ZM155 70L162 18L115 48Z"/>','<circle cx="52" cy="48" r="24"/><circle cx="148" cy="48" r="24"/>','<path d="M100 55Q70 5 105 8Q135 12 100 55Z"/>','<path d="M35 105L0 75L8 130ZM165 105L200 75L192 130Z"/>'][t];
+return `<svg class="mon" id="mon" viewBox="0 0 200 200" role="img" aria-label="한자몬"><g fill="${c}">${ears}<ellipse cx="68" cy="180" rx="22" ry="12"/><ellipse cx="132" cy="180" rx="22" ry="12"/><path d="M100 35C160 35 178 95 172 135C166 175 135 182 100 182S34 175 28 135C22 95 40 35 100 35Z"/></g><g fill="#fff"><circle cx="74" cy="80" r="15"/><circle cx="126" cy="80" r="15"/><circle cx="100" cy="135" r="38"/></g><g fill="#17302a"><circle cx="77" cy="83" r="7"/><circle cx="123" cy="83" r="7"/><text x="100" y="152" font-size="48" text-anchor="middle" class="ja">${x.k}</text></g></svg>`}
+const mix=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function encounter(z){const pool=ALL.filter(x=>x.z===z&&(!fight||x!==fight.x));
+const w=pool.map(x=>{const s=save[x.k]||{c:0,x:0};return(s.c?1:4)+Math.min(s.x,5)*2});
+let r=Math.random()*w.reduce((a,b)=>a+b),i=0;while((r-=w[i])>0)i++;
+fight={x:pool[i],step:0,hearts:3,done:null,msg:'야생 한자몬이 나타났다!',z};ask();render()}
+function ask(){const f=fight,key=f.step?'r':'m';f.opts=mix([f.x[key],...mix([...new Set(ALL.map(y=>y[key]))].filter(v=>v!==f.x[key])).slice(0,3)]);f.pick=null;f.lock=false}
+function answer(v){const f=fight;if(f.lock)return;f.lock=true;f.pick=v;f.asked=f.step;const key=f.step?'r':'m';f.right=f.x[key];const ok=v===f.right,s=st(f.x.k);
+if(ok){f.step++;f.fx='hit';if(f.step===2){f.done='win';s.c++;f.fx='caught';f.msg=s.c>1?`${f.x.k} Lv.${Math.min(s.c,5)}로 성장!`:`${f.x.k} 포획! 도감에 등록했어.`}else f.msg='공격 성공! 한 번만 더 맞히면 잡혀.'}
+else{f.hearts--;s.x++;f.fx='';f.msg=`아깝다! 정답은 「${f.x[key]}」`;if(!f.hearts){f.done='lose';f.msg=`${f.x.k}이(가) 도망갔어. 곧 다시 나타날 거야.`}}
+persist();render();if(!f.done)setTimeout(()=>{if(fight===f){ask();f.fx='';render()}},ok?900:1800)}
+const info=x=>`<div class="box"><b class="ja" style="font-size:20px">${x.k}</b> ${x.m}<br><span class="sub">음독</span> <span class="ja">${x.on}</span> &nbsp; <span class="sub">훈독</span> <span class="ja">${x.kun}</span><br><span class="sub">단어</span> <ruby class="ja" style="font-size:19px">${x.w}<rt>${x.r}</rt></ruby> ${x.wm}</div>`;
+function render(){head();$('tPlay').setAttribute('aria-pressed',tab==='play');$('tDex').setAttribute('aria-pressed',tab==='dex');const v=$('view');
+if(tab==='dex'){v.innerHTML=(sel?info(sel)+`<div class="sub">잡은 횟수 ${save[sel.k].c} · 틀린 횟수 ${save[sel.k].x}</div>`:'<div class="sub">잡은 한자몬을 누르면 읽는 법이 보여요.</div>')+Object.keys(Z).map(z=>`<b>${Z[z].name}</b><div class="dex">${ALL.filter(x=>x.z===z).map(x=>caught(x.k)?`<button data-k="${x.k}"><b class="ja">${x.k}</b><span class="sub">Lv.${Math.min(save[x.k].c,5)}</span></button>`:`<button class="no" disabled><b>?</b><span class="sub">No.${x.no}</span></button>`).join('')}</div>`).join('');
+v.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{sel=ALL.find(x=>x.k===b.dataset.k);render();scrollTo(0,0)});return}
+if(!fight){v.innerHTML=`<div class="stage">${monster(ALL[0],true)}</div><div class="box">갈 곳을 골라. 뜻과 단어 읽기를 차례로 맞히면 잡을 수 있어. 하트 3개를 다 잃으면 도망가.</div><div class="zones">${Object.keys(Z).map(z=>`<button data-z="${z}">${Z[z].name}<br><span class="sub">${ALL.filter(x=>x.z===z&&caught(x.k)).length}/12</span></button>`).join('')}</div>`;v.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>encounter(b.dataset.z));return}
+const f=fight,x=f.x;
+let h=`<div class="stage"><div class="hud row"><span class="chip">No.${x.no} ${'★'.repeat(x.rare)}</span><span class="chip" style="color:var(--accent)">${'♥'.repeat(f.hearts)}${'♡'.repeat(3-f.hearts)}</span></div>${monster(x)}${f.done==='win'?'<div class="seal">捕</div>':''}</div><div class="box" aria-live="polite"><b>${f.msg}</b>`;
+if(!f.done){const q=f.lock?f.asked:f.step;h+=`<br>${q?`<span class="ja" style="font-size:24px">${x.w}</span> 어떻게 읽을까?`:`<span class="ja" style="font-size:24px">${x.k}</span> 의 뜻과 음은?`}</div><div class="opts">${f.opts.map((o,i)=>`<button class="ja" data-i="${i}">${o}</button>`).join('')}</div>`}
+else h+=`</div>${info(x)}<button class="big" id="again">다음 한자몬 찾기</button><button id="back">다른 곳으로 가기</button>`;
+v.innerHTML=h;if(f.fx)$('mon').classList.add(f.fx);
+v.querySelectorAll('[data-i]').forEach(b=>{const o=f.opts[+b.dataset.i];b.disabled=f.lock;if(f.lock){if(o===f.right)b.className='ja good';else if(o===f.pick)b.className='ja bad'}b.onclick=()=>answer(o)});
+if(f.done){$('again').onclick=()=>encounter(f.z);$('back').onclick=()=>{fight=null;render()}}}
+$('tPlay').onclick=()=>{tab='play';render()};$('tDex').onclick=()=>{tab='dex';render()};
+render();
+</script>
+</body>
+</html>
